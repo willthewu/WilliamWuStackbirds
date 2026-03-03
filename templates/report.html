@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Invoice Intelligence Report</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        .tab-content { display: none; }
+        .tab-active { 
+            display: block; 
+            animation: fadeIn 0.35s ease-in-out; 
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+
+<body class="bg-gray-100 p-10">
+
+<div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl p-10">
+
+    <!-- HEADER -->
+    <div class="flex justify-between items-center mb-8">
+        <h1 class="text-3xl font-bold text-gray-800">
+            Invoice Intelligence Report
+        </h1>
+
+        {% if data.status == "APPROVED" %}
+            <div class="px-6 py-3 rounded-full bg-green-100 text-green-800 font-semibold">
+                APPROVED
+            </div>
+        {% else %}
+            <div class="px-6 py-3 rounded-full bg-red-100 text-red-800 font-semibold">
+                FLAGGED
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- TABS -->
+    <div class="flex space-x-8 border-b mb-8 text-sm font-semibold">
+
+        <button id="tab-report"
+                onclick="showTab('report')"
+                class="pb-3 border-b-2 border-blue-500 text-blue-600">
+            Reconciliation
+        </button>
+
+        <button id="tab-extracted"
+                onclick="showTab('extracted')"
+                class="pb-3 text-gray-500">
+            Extracted Data
+        </button>
+
+        <button id="tab-audit"
+                onclick="showTab('audit')"
+                class="pb-3 text-gray-500">
+            Audit Trail
+        </button>
+
+    </div>
+
+    <!-- RECONCILIATION TAB  -->
+    <div id="report" class="tab-content tab-active">
+
+        <div class="mb-6">
+            <p class="text-gray-600">
+                Vendor Match Confidence:
+                <span class="font-semibold">
+                    {{ (data.vendor_match_confidence * 100) | round(1) }}%
+                </span>
+            </p>
+        </div>
+
+        <table class="w-full border-collapse">
+            <thead>
+                <tr class="bg-gray-50 text-left text-sm uppercase text-gray-500">
+                    <th class="p-4">Description</th>
+                    <th class="p-4">Invoice Price</th>
+                    <th class="p-4">Contract Price</th>
+                    <th class="p-4">Variance %</th>
+                    <th class="p-4">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in data.line_item_comparison %}
+                <tr class="
+                    {% if item.status == 'OK' %}
+                        bg-green-50
+                    {% elif item.status == 'VARIANCE EXCEEDED' %}
+                        bg-red-50
+                    {% else %}
+                        bg-yellow-50
+                    {% endif %}
+                ">
+                    <td class="p-4 font-medium">{{ item.description }}</td>
+                    <td class="p-4">
+                        {{ "$" + item.invoice_price|string if item.invoice_price is defined else "—" }}
+                    </td>
+                    <td class="p-4">
+                        {{ "$" + item.contract_price|string if item.contract_price is defined else "—" }}
+                    </td>
+                    <td class="p-4">
+                        {{ item.variance_percent|string + "%" if item.variance_percent is defined else "—" }}
+                    </td>
+                    <td class="p-4 font-semibold">{{ item.status }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- Decision Explanation -->
+        <div class="mt-8 p-6 bg-gray-50 rounded-xl">
+            <h2 class="font-semibold mb-2">Decision Explanation</h2>
+
+            {% if data.issues %}
+                <ul class="list-disc ml-6 space-y-2">
+                    {% for issue in data.issues %}
+                        <li>{{ issue }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-green-700 font-medium">
+                    All checks passed. Invoice approved automatically.
+                </p>
+            {% endif %}
+        </div>
+
+    </div>
+
+    <!-- EXTRACTED DATA TAB -->
+    <div id="extracted" class="tab-content">
+
+        <h2 class="text-lg font-semibold mb-6">Extracted Invoice Data</h2>
+
+        <!-- Header Info -->
+        <div class="grid grid-cols-2 gap-6 mb-8">
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Vendor</p>
+                <p class="font-semibold text-gray-800">
+                    {{ data.invoice_data.vendor_name }}
+                </p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Invoice Number</p>
+                <p class="font-semibold text-gray-800">
+                    {{ data.invoice_data.invoice_number }}
+                </p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Invoice Date</p>
+                <p class="font-semibold text-gray-800">
+                    {{ data.invoice_data.invoice_date }}
+                </p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Terms</p>
+                <p class="font-semibold text-gray-800">
+                    {{ data.invoice_data.terms if data.invoice_data.terms else "Not Found" }}
+                </p>
+            </div>
+
+        </div>
+
+        <!-- Line Items -->
+        <h3 class="font-semibold mb-3">Line Items</h3>
+
+        <table class="w-full border-collapse mb-8">
+            <thead>
+                <tr class="bg-gray-50 text-left text-sm uppercase text-gray-500">
+                    <th class="p-4">Description</th>
+                    <th class="p-4">Quantity</th>
+                    <th class="p-4">Unit Price</th>
+                    <th class="p-4">Line Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in data.invoice_data.line_items %}
+                <tr class="hover:bg-gray-50 transition">
+                    <td class="p-4 font-medium">{{ item.description }}</td>
+                    <td class="p-4">{{ item.quantity }}</td>
+                    <td class="p-4">${{ item.unit_price }}</td>
+                    <td class="p-4">${{ item.line_total }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- Totals -->
+        <div class="grid grid-cols-2 gap-6 max-w-md">
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Subtotal</p>
+                <p class="font-semibold">${{ data.invoice_data.subtotal }}</p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Tax</p>
+                <p class="font-semibold">${{ data.invoice_data.tax }}</p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Shipping</p>
+                <p class="font-semibold">${{ data.invoice_data.shipping }}</p>
+            </div>
+
+            <div class="bg-gray-50 p-4 rounded-xl">
+                <p class="text-sm text-gray-500">Total</p>
+                <p class="font-semibold text-lg">${{ data.invoice_data.total }}</p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- AUDIT TAB -->
+    <div id="audit" class="tab-content">
+
+        <h2 class="text-lg font-semibold mb-6">Audit Trail</h2>
+
+        <div class="bg-gray-100 p-5 rounded-lg overflow-auto text-sm">
+            <pre>{{ data | tojson(indent=2) }}</pre>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    function showTab(tabId) {
+    
+        // hide all tab content
+        document.querySelectorAll('.tab-content').forEach(tab => {
+            tab.classList.remove('tab-active');
+        });
+    
+        // show selected tab
+        document.getElementById(tabId).classList.add('tab-active');
+    
+        // reset all buttons
+        document.querySelectorAll('[id^="tab-"]').forEach(btn => {
+            btn.classList.remove('border-b-2', 'border-blue-500', 'text-blue-600');
+            btn.classList.add('text-gray-500');
+        });
+    
+        // activate selected button
+        const activeButton = document.getElementById('tab-' + tabId);
+        activeButton.classList.remove('text-gray-500');
+        activeButton.classList.add('border-b-2', 'border-blue-500', 'text-blue-600');
+    }
+</script>
+
+</body>
+</html>
